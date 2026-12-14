@@ -10,26 +10,34 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "open-cut-editor",
-        "width": 800,
-        "height": 600
+      "windows": [
+        {
+          "title": "Open Cut Editor",
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "security": {
+        "csp": null,
+        "assetProtocol": {
+          "enable": true,
+          "scope": ["**"]
+        }
       }
-    ],
-    "security": {
-      "csp": null
+    },
+    "bundle": {
+      "active": true,
+      "targets": "all",
+      "externalBin": [
+        "binaries/ffmpeg",
+        "binaries/ffprobe"
+      ],
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png",
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ]
     }
-  },
-  "bundle": {
-    "active": true,
-    "targets": "all",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
-  }
 }

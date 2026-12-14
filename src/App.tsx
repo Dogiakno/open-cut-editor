@@ -1,51 +1,37 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useCallback, useRef, useState } from 'react';
+import './App.css';
+import { TopBar } from './components/TopBar';
+import { MediaPool } from './components/MediaPool';
+import { PreviewMonitor } from './components/PreviewMonitor';
+import { Inspector } from './components/Inspector';
+import { Timeline } from './components/Timeline';
+import { ExportModal } from './components/ExportModal';
+import { Toasts } from './components/Toasts';
+import { usePlaybackEngine } from './hooks/usePlaybackEngine';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export default function App() {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  // Oynatma motoru <video> ile store arasındaki tek köprüdür.
+  // App, currentTime'a abone OLMAZ; böylece oynatma sırasında ağaç yeniden çizilmez.
+  usePlaybackEngine(videoRef);
+  useKeyboardShortcuts(!exportOpen);
+
+  const closeExport = useCallback(() => setExportOpen(false), []);
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+    <div className="app">
+      <TopBar onExport={() => setExportOpen(true)} />
+      <div className="workspace">
+        <MediaPool />
+        <PreviewMonitor videoRef={videoRef} />
+        <Inspector />
       </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+      <Timeline />
+      {exportOpen && <ExportModal onClose={closeExport} />}
+      <Toasts />
+    </div>
   );
 }
-
-export default App;
