@@ -1,5 +1,6 @@
-import { Clapperboard, Download, FolderPlus, Redo2, Undo2 } from 'lucide-react';
+import { Clapperboard, Download, FolderPlus, Keyboard, Redo2, Undo2 } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
+import { useUiStore } from '../store/useUiStore';
 import { importMedia } from '../lib/importMedia';
 
 interface Props {
@@ -12,14 +13,17 @@ export function TopBar({ onExport }: Props) {
   const canUndo = useProjectStore((s) => s.past.length > 0);
   const canRedo = useProjectStore((s) => s.future.length > 0);
   const hasClips = useProjectStore((s) => s.clips.length > 0);
+  const review = useProjectStore((s) => s.reviewMode);
+  const setReview = useProjectStore((s) => s.setReviewMode);
   const undo = useProjectStore((s) => s.undo);
   const redo = useProjectStore((s) => s.redo);
+  const setHelpOpen = useUiStore((s) => s.setHelpOpen);
 
   return (
     <header className="topbar">
       <div className="topbar-left">
         <div className="brand">
-          <Clapperboard size={18} />
+          <Clapperboard size={17} />
           <span>Open Cut</span>
         </div>
         <span className="divider" />
@@ -31,13 +35,10 @@ export function TopBar({ onExport }: Props) {
           spellCheck={false}
           aria-label="Proje adı"
         />
-      </div>
-
-      <div className="topbar-center">
+        <span className="divider" />
         <button className="btn ghost" onClick={() => void importMedia()} title="Medya içe aktar">
           <FolderPlus size={15} /> İçe Aktar
         </button>
-        <span className="divider" />
         <button className="btn icon ghost" onClick={undo} disabled={!canUndo} title="Geri al (⌘Z)">
           <Undo2 size={16} />
         </button>
@@ -46,7 +47,24 @@ export function TopBar({ onExport }: Props) {
         </button>
       </div>
 
+      <nav className="workspaces" aria-label="Çalışma alanı">
+        <button className={`ws-tab${!review ? ' active' : ''}`} onClick={() => setReview(false)}>
+          Kurgu
+        </button>
+        <button
+          className={`ws-tab${review ? ' active' : ''}`}
+          onClick={() => setReview(true)}
+          disabled={!hasClips}
+          title="Odaklı izleme modu (⌘F)"
+        >
+          İzleme
+        </button>
+      </nav>
+
       <div className="topbar-right">
+        <button className="btn icon ghost" onClick={() => setHelpOpen(true)} title="Klavye kısayolları (?)">
+          <Keyboard size={16} />
+        </button>
         <button className="btn primary" onClick={onExport} disabled={!hasClips} title="Dışa aktar">
           <Download size={15} /> Dışa Aktar
         </button>

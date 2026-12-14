@@ -5,7 +5,67 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { CircleCheck, Download, FolderOpen, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
 import { toast } from '../store/useToastStore';
-import { formatTimecode, totalDuration } from '../utils/time';
+import { formatTimecode, layoutClips, toSource, totalDuration } from '../utils/time';
+import { canvasSize, type ExportQuality } from '../data/project';
+import { renderTextPng } from '../data/text';
+import { lookById } from '../data/looks';
+
+type Range = { start: number; end: number } | null;
+
+/**
+ * Projeyi Rust `ExportRequest` yüküne çevirir. Aralık seçiliyse klipler, metinler ve
+ * sesler o aralığa kırpılıp sıfıra kaydırılır.
+ */
+function buildRequest(
+  s: ReturnType<typeof useProjectStore.getState>,
+  range: Range,
+  quality: ExportQuality,
+  outputPath: string,
+) {
+  const total = totalDuration(s.clips);
+  const r0 = range?.start ?? 0;
+  const r1 = range?.end ?? total;
+  const { width, height } = canvasSize(s.aspect, quality);
+
+  const clips = [];
+  for (const item of layoutClips(s.clips)) {
+    const a = Math.max(r0, item.start);
+    const b = Math.min(r1, item.end);
+    if (b - a < 1e-3) continue;
+    const c = item.clip;
+    clips.push({
+      file_path: c.filePath,
+      source_in: toSource(item, a),
+      source_out: b < item.end ? toSource(item, b) : c.sourceOut,
+      speed: c.speed,
+      volume: s.audioMuted ? 0 : c.volume,
+      filter: c.filter,
+      brightness: c.brightness,
+      contrast: c.contrast,
+      saturation: c.saturation,
+      fade_in: a <= item.start + 1e-6 ? c.fadeIn : 0,
+      fade_out: b >= item.end - 1e-6 ? c.fadeOut : 0,
+    });
+  }
+
+  const texts = s.texts
+    .map((t) => ({ t, a: Math.max(r0, t.start), b: Math.min(r1, t.start + t.duration) }))
+    .filter(({ a, b }) => b - a > 1e-3)
+    .map(({ t, a, b }) => ({ png_base64: renderTextPng(t, width, height), start: a - r0, end: b - r0 }));
+
+  const audios = s.audios
+    .map((x) => ({ x, a: Math.max(r0, x.start), b: Math.min(r1, x.start + x.duration) }))
+    .filter(({ b, a }) => b - a > 1e-3)
+    .map(({ x, a, b }) => ({
+      file_path: x.filePath,
+      start: a - r0,
+      source_in: x.sourceIn + (a - x.start),
+      duration: b - a,
+      volume: s.audioMuted ? 0 : x.volume,
+    }));
+
+  return { clips, texts, audios, width, height, fit: s.fit, output_path: outputPath };
+}
 
 interface Props {
   onClose: () => void;
@@ -25,14 +85,29 @@ export function ExportModal({ onClose }: Props) {
   const media = useProjectStore((s) => s.media);
   const projectName = useProjectStore((s) => s.projectName);
   const fps = useProjectStore((s) => s.projectFps());
+  const inPoint = useProjectStore((s) => s.inPoint);
+  const outPoint = useProjectStore((s) => s.outPoint);
+  const audioMuted = useProjectStore((s) => s.audioMuted);
+  const aspect = useProjectStore((s) => s.aspect);
+  const fit = useProjectStore((s) => s.fit);
+  const textCount = useProjectStore((s) => s.texts.length);
+  const sfxCount = useProjectStore((s) => s.audios.length);
+  const [quality, setQuality] = useState<ExportQuality>('1080');
+  const size = canvasSize(aspect, quality);
+  const hasRange = inPoint !== null || outPoint !== null;
+  const [rangeOnly, setRangeOnly] = useState(hasRange);
 
   const [outputPath, setOutputPath] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const total = totalDuration(clips);
-  const first = media.find((m) => m.id === clips[0]?.mediaId);
+  const fullTotal = totalDuration(clips);
+  const range = rangeOnly && hasRange ? { start: inPoint ?? 0, end: outPoint ?? fullTotal } : null;
+  const total = range ? range.end - range.start : fullTotal;
+  const fxCount = clips.filter((c) => c.speed !== 1).length;
+  const looks = [...new Set(clips.filter((c) => c.filter !== 'none').map((c) => lookById(c.filter).name))];
+  const maxSrcH = Math.max(0, ...media.map((m) => Math.min(m.width, m.height)));
   const silentCount = clips.filter((c) => !c.hasAudio).length;
 
   useEffect(() => {
@@ -73,12 +148,8 @@ export function ExportModal({ onClose }: Props) {
     setProgress(0);
     setError(null);
     try {
-      const payload = clips.map((c) => ({
-        file_path: c.filePath,
-        source_in: c.sourceIn,
-        source_out: c.sourceOut,
-      }));
-      await invoke<string>('export_timeline', { clips: payload, outputPath: path });
+      const request = buildRequest(useProjectStore.getState(), range, quality, path);
+      await invoke<string>('export_timeline', { request });
       setProgress(1);
       setPhase('done');
       toast.success('Dışa aktarma tamamlandı', path);
@@ -117,8 +188,19 @@ export function ExportModal({ onClose }: Props) {
           <div className="export-grid">
             <span>Format</span>
             <strong>MP4 · H.264 / AAC</strong>
+            <span>Kalite</span>
+            <div className="seg">
+              {(['720', '1080', '2160'] as ExportQuality[]).map((q) => (
+                <button key={q} className={quality === q ? 'on' : ''} onClick={() => setQuality(q)} disabled={busy}>
+                  {q === '2160' ? '4K' : `${q}p`}
+                </button>
+              ))}
+            </div>
             <span>Çözünürlük</span>
-            <strong>{first ? `${first.width}×${first.height}` : '—'}</strong>
+            <strong>
+              {size.width}×{size.height} · {aspect} · {fit === 'fill' ? 'doldur' : 'sığdır'}
+              {maxSrcH > 0 && Number(quality) > maxSrcH && <em className="hint"> (kaynak {maxSrcH}p — büyütülecek)</em>}
+            </strong>
             <span>Kare hızı</span>
             <strong>{Math.round(fps * 1000) / 1000} fps</strong>
             <span>Süre</span>
@@ -128,7 +210,43 @@ export function ExportModal({ onClose }: Props) {
               {clips.length}
               {silentCount > 0 && <em className="hint"> ({silentCount} sessiz klibe boş ses eklenecek)</em>}
             </strong>
+            {fxCount > 0 && (
+              <>
+                <span>Hız efekti</span>
+                <strong>{fxCount} klipte (ses perdesi korunur)</strong>
+              </>
+            )}
+            {looks.length > 0 && (
+              <>
+                <span>Filtreler</span>
+                <strong>{looks.join(', ')}</strong>
+              </>
+            )}
+            {(textCount > 0 || sfxCount > 0) && (
+              <>
+                <span>Katmanlar</span>
+                <strong>
+                  {textCount} metin · {sfxCount} ses
+                </strong>
+              </>
+            )}
+            {audioMuted && (
+              <>
+                <span>Ses</span>
+                <strong className="hint">A1 sessize alınmış — çıktı sessiz olacak</strong>
+              </>
+            )}
           </div>
+
+          {hasRange && (
+            <label className="check-row">
+              <input type="checkbox" checked={rangeOnly} onChange={(e) => setRangeOnly(e.target.checked)} disabled={phase === 'rendering'} />
+              Yalnızca In–Out aralığını dışa aktar
+              <span className="mono">
+                ({formatTimecode(inPoint ?? 0, fps)} → {formatTimecode(outPoint ?? fullTotal, fps)})
+              </span>
+            </label>
+          )}
 
           <div className="export-path">
             <span className="path-text" title={outputPath ?? ''}>

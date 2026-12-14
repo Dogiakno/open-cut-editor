@@ -1,0 +1,128 @@
+[
+  {
+    "id": "whoosh",
+    "name": "Whoosh",
+    "category": "Geçiş",
+    "duration": 0.8,
+    "file": "whoosh.wav"
+  },
+  {
+    "id": "swipe",
+    "name": "Hızlı Kaydırma",
+    "category": "Geçiş",
+    "duration": 0.35,
+    "file": "swipe.wav"
+  },
+  {
+    "id": "riser",
+    "name": "Yükselen Gerilim",
+    "category": "Geçiş",
+    "duration": 2,
+    "file": "riser.wav"
+  },
+  {
+    "id": "impact",
+    "name": "Darbe (Boom)",
+    "category": "Vurgu",
+    "duration": 1.6,
+    "file": "impact.wav"
+  },
+  {
+    "id": "bass-drop",
+    "name": "Bas Düşüşü",
+    "category": "Vurgu",
+    "duration": 1.8,
+    "file": "bass-drop.wav"
+  },
+  {
+    "id": "pop",
+    "name": "Pop",
+    "category": "Arayüz",
+    "duration": 0.14,
+    "file": "pop.wav"
+  },
+  {
+    "id": "click",
+    "name": "Tık",
+    "category": "Arayüz",
+    "duration": 0.03,
+    "file": "click.wav"
+  },
+  {
+    "id": "ding",
+    "name": "Zil (Ding)",
+    "category": "Arayüz",
+    "duration": 1.8,
+    "file": "ding.wav"
+  },
+  {
+    "id": "notification",
+    "name": "Bildirim",
+    "category": "Arayüz",
+    "duration": 0.5,
+    "file": "notification.wav"
+  },
+  {
+    "id": "success",
+    "name": "Başarı",
+    "category": "Arayüz",
+    "duration": 0.9,
+    "file": "success.wav"
+  },
+  {
+    "id": "error",
+    "name": "Hata (Bzzt)",
+    "category": "Arayüz",
+    "duration": 0.45,
+    "file": "error.wav"
+  },
+  {
+    "id": "shutter",
+    "name": "Kamera Deklanşörü",
+    "category": "Gerçekçi",
+    "duration": 0.2,
+    "file": "shutter.wav"
+  },
+  {
+    "id": "typing",
+    "name": "Klavye Yazma",
+    "category": "Gerçekçi",
+    "duration": 1.6,
+    "file": "typing.wav"
+  },
+  {
+    "id": "heartbeat",
+    "name": "Kalp Atışı",
+    "category": "Gerçekçi",
+    "duration": 1.7,
+    "file": "heartbeat.wav"
+  },
+  {
+    "id": "laser",
+    "name": "Lazer",
+    "category": "Eğlence",
+    "duration": 0.32,
+    "file": "laser.wav"
+  },
+  {
+    "id": "glitch",
+    "name": "Glitch",
+    "category": "Eğlence",
+    "duration": 0.6,
+    "file": "glitch.wav"
+  },
+  {
+    "id": "boing",
+    "name": "Boing",
+    "category": "Eğlence",
+    "duration": 0.7,
+    "file": "boing.wav"
+  },
+  {
+    "id": "magic",
+    "name": "Sihir Parıltısı",
+    "category": "Eğlence",
+    "duration": 1.4,
+    "file": "magic.wav"
+  }
+]

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "open-cut-editor",
-  "version": "0.1.0",
+  "productName": "Open Cut",
+  "version": "0.2.0",
   "identifier": "com.dogukan.open-cut-editor",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -10,34 +10,45 @@
     "frontendDist": "../dist"
   },
   "app": {
-      "windows": [
-        {
-          "title": "Open Cut Editor",
-          "width": 1280,
-          "height": 800
-        }
-      ],
-      "security": {
-        "csp": null,
-        "assetProtocol": {
-          "enable": true,
-          "scope": ["**"]
-        }
+    "windows": [
+      {
+        "title": "Open Cut",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 680
       }
-    },
-    "bundle": {
-      "active": true,
-      "targets": "all",
-      "externalBin": [
-        "binaries/ffmpeg",
-        "binaries/ffprobe"
-      ],
-      "icon": [
-        "icons/32x32.png",
-        "icons/128x128.png",
-        "icons/128x128@2x.png",
-        "icons/icon.icns",
-        "icons/icon.ico"
-      ]
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**"
+        ]
+      }
     }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": [
+      "binaries/ffmpeg",
+      "binaries/ffprobe"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/sfx/*"
+    ],
+    "category": "Video",
+    "shortDescription": "Açık kaynak, ücretsiz video düzenleyici",
+    "longDescription": "Open Cut — kısa dikey videolar için hızlı, ücretsiz ve açık kaynak masaüstü video düzenleyici.",
+    "copyright": "MIT License"
+  }
 }
