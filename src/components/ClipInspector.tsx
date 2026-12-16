@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Blend, Eye, Gauge, Palette, Repeat, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { Blend, Eye, Gauge, Move, Palette, Repeat, Scissors, Sparkles, Trash2, Volume2, VolumeX, WandSparkles } from 'lucide-react';
+import { MOTIONS, TRANSITIONS } from '../lib/visual';
+import { useAnalysisStore } from '../store/useAnalysisStore';
+import { toast } from '../store/useToastStore';
 import { LOOKS } from '../data/looks';
 import { MAX_SPEED, MIN_SPEED, useProjectStore } from '../store/useProjectStore';
 import { clipDuration, formatSpeed, formatTimecode, layoutClips } from '../utils/time';
@@ -92,6 +95,7 @@ export function ClipInspector() {
   }
 
   const { clip, start, end } = item;
+  const isLast = item.index === clips.length - 1;
   const fps = clip.fps;
   const src = media.find((m) => m.id === clip.mediaId);
   const srcDur = clip.sourceOut - clip.sourceIn;
@@ -200,7 +204,56 @@ export function ClipInspector() {
           {...liveSlider((v) => s().patchClipLive(clip.id, { contrast: v }))} />
         <Slider label="Doygunluk" min={0} max={2} step={0.01} value={clip.saturation} format={(v) => `${Math.round(v * 100)}%`}
           {...liveSlider((v) => s().patchClipLive(clip.id, { saturation: v }))} />
+        <Slider label="Sıcaklık" min={-1} max={1} step={0.01} value={clip.temperature}
+          format={(v) => (v === 0 ? '0' : `${v > 0 ? 'Sıcak' : 'Soğuk'} ${Math.round(Math.abs(v) * 100)}`)}
+          {...liveSlider((v) => s().patchClipLive(clip.id, { temperature: Math.abs(v) < 0.03 ? 0 : v }))} />
+        <Slider label="Vinyet" min={0} max={1} step={0.01} value={clip.vignette} format={(v) => `${Math.round(v * 100)}%`}
+          {...liveSlider((v) => s().patchClipLive(clip.id, { vignette: v }))} />
       </section>
+
+      <section className="fx-section">
+        <div className="fx-title">
+          <Move size={13} /> Hareket
+        </div>
+        <div className="preset-row">
+          {MOTIONS.map((m) => (
+            <button key={m.id} className={`chip${clip.motion === m.id ? ' active' : ''}`} title={m.hint}
+              onClick={() => s().setClipProps(clip.id, { motion: m.id })}>
+              {m.name}
+            </button>
+          ))}
+        </div>
+        {clip.motion !== 'none' && (
+          <Slider label="Şiddet" min={0.03} max={0.5} step={0.01} value={clip.motionAmount} format={(v) => `${Math.round(v * 100)}%`}
+            {...liveSlider((v) => s().patchClipLive(clip.id, { motionAmount: v }))} />
+        )}
+      </section>
+
+      <section className="fx-section">
+        <div className="fx-title">
+          <Sparkles size={13} /> Sonraki klibe geçiş
+        </div>
+        {isLast ? (
+          <p className="lib-note">Son klip — geçiş için ardına bir klip ekle.</p>
+        ) : (
+          <>
+            <div className="preset-row">
+              {TRANSITIONS.map((t) => (
+                <button key={t.id} className={`chip${clip.transition === t.id ? ' active' : ''}`} title={t.hint}
+                  onClick={() => s().setClipProps(clip.id, { transition: t.id })}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            {clip.transition !== 'none' && (
+              <Slider label="Süre" min={0.1} max={2} step={0.05} value={clip.transitionDur} format={(v) => `${v.toFixed(2)} s`}
+                {...liveSlider((v) => s().patchClipLive(clip.id, { transitionDur: v }))} />
+            )}
+          </>
+        )}
+      </section>
+
+      <SmartTools clipId={clip.id} hasAudio={clip.hasAudio} filePath={clip.filePath} mediaDuration={clip.mediaDuration} />
 
       <section className="fx-section">
         <div className="fx-title">
@@ -230,5 +283,43 @@ export function ClipInspector() {
         <Trash2 size={14} /> Klibi sil
       </button>
     </div>
+  );
+}
+
+/**
+ * Akıllı araçlar — FilmCraft'ta da olmayan, kısa video üreticilerine özel:
+ * konuşma aralarındaki sessizlikleri tek tıkla kesme (jump cut).
+ */
+function SmartTools({ clipId, hasAudio, filePath, mediaDuration }: { clipId: string; hasAudio: boolean; filePath: string; mediaDuration: number }) {
+  const status = useAnalysisStore((st) => st.byFile[filePath]?.status);
+  const [pad, setPad] = useState(0.08);
+  const busy = status === 'loading';
+
+  const run = async () => {
+    try {
+      const a = await useAnalysisStore.getState().analyze(filePath, mediaDuration);
+      const n = useProjectStore.getState().removeSilences(clipId, a.silences, pad);
+      if (n > 0) toast.success(`${n} sessiz bölüm kesildi`, 'Geri almak için ⌘Z');
+      else toast.info('Kesilecek sessizlik bulunamadı', 'Klipte 0.35 sn’den uzun boşluk yok.');
+    } catch (err) {
+      toast.error('Ses analizi başarısız', String(err));
+    }
+  };
+
+  return (
+    <section className="fx-section smart">
+      <div className="fx-title">
+        <WandSparkles size={13} /> Akıllı araçlar
+      </div>
+      <button className="btn smart-btn full" onClick={run} disabled={!hasAudio || busy} title="Konuşma aralarındaki boşlukları otomatik kes">
+        <Scissors size={14} /> {busy ? 'Ses analiz ediliyor…' : 'Sessizlikleri kes'}
+      </button>
+      <label className="slider-row">
+        <span className="slider-label">Nefes payı</span>
+        <input type="range" min={0} max={0.3} step={0.01} value={pad} onChange={(e) => setPad(Number(e.target.value))} aria-label="Nefes payı" />
+        <span className="slider-val mono">{Math.round(pad * 1000)} ms</span>
+      </label>
+      {!hasAudio && <p className="lib-note">Bu klipte ses yok.</p>}
+    </section>
   );
 }

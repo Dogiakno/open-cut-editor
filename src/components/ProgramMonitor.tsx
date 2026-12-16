@@ -12,11 +12,14 @@ import {
   Repeat,
   Repeat1,
   ScanEye,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
 import { ASPECTS, aspectValue } from '../data/project';
 import { TextLayer } from './TextLayer';
+import { OverlayLayer, overlayPointerDown } from './OverlayLayer';
+import { useUiStore } from '../store/useUiStore';
 import { formatSpeed, formatTimecode, layoutClips, totalDuration } from '../utils/time';
 
 interface Props {
@@ -61,6 +64,20 @@ function ProgramHud() {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Güvenli alan rehberi (9:16). Reels / TikTok / Shorts'ta başlık, kullanıcı adı, açıklama ve
+ * yan butonların kapattığı tipik bölgeler. Metin ve yüzleri bu alanların dışında tut.
+ */
+function SafeZones() {
+  return (
+    <div className="safe-zones" aria-hidden>
+      <div className="sz top">Üst bar</div>
+      <div className="sz bottom">Açıklama · kullanıcı adı · müzik</div>
+      <div className="sz right">Beğen · yorum · paylaş</div>
+    </div>
   );
 }
 
@@ -181,6 +198,7 @@ export function ProgramMonitor({ videoRef }: Props) {
   const active = useProjectStore((s) => s.activePanel === 'program');
   const aspect = useProjectStore((s) => s.aspect);
   const fit = useProjectStore((s) => s.fit);
+  const safeZones = useUiStore((s) => s.safeZones);
   const st = useProjectStore.getState;
 
   const exitReview = () => {
@@ -223,6 +241,14 @@ export function ProgramMonitor({ videoRef }: Props) {
                 </button>
               ))}
             </div>
+            <button
+              className={`seg-toggle${safeZones ? ' on' : ''}`}
+              onClick={() => useUiStore.getState().toggleSafeZones()}
+              disabled={aspect !== '9:16'}
+              title="Güvenli alan: Reels / TikTok / Shorts arayüzünün videoyu kapattığı bölgeler"
+            >
+              <ShieldCheck size={13} /> Güvenli alan
+            </button>
             <div className="seg" role="radiogroup" aria-label="Sığdırma">
               <button className={fit === 'fill' ? 'on' : ''} onClick={() => st().setFit('fill')} title="Kırparak tuvali doldur">
                 Doldur
@@ -240,7 +266,13 @@ export function ProgramMonitor({ videoRef }: Props) {
           <div className="monitor-stage">
             <div className="monitor-frame" style={{ '--ar': aspectValue(aspect) } as React.CSSProperties}>
               <video ref={videoRef} playsInline preload="auto" style={{ objectFit: fit === 'fill' ? 'cover' : 'contain' }} />
-              <TextLayer />
+              {/* Motor tarafından kare başına güncellenen derecelendirme / geçiş katmanları */}
+              <div className="grade-temp" />
+              <div className="grade-vig" />
+              <div className="flash-layer" />
+              <OverlayLayer />
+              <TextLayer onMiss={overlayPointerDown} />
+              {safeZones && aspect === '9:16' && <SafeZones />}
               <ProgramHud />
               {!hasClips && (
                 <div className="monitor-empty">

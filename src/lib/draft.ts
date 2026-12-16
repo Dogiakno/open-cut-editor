@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useProjectStore, type DraftData } from '../store/useProjectStore';
 import { toast } from '../store/useToastStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 const KEY = 'opencut.draft.v1';
 
@@ -15,6 +16,9 @@ function snapshot(): DraftData {
     clips: s.clips,
     texts: s.texts,
     audios: s.audios,
+    overlays: s.overlays,
+    videoTracks: s.videoTracks,
+    audioTracks: s.audioTracks,
   };
 }
 
@@ -44,6 +48,9 @@ export function useDraftAutosave() {
         s.clips === p.clips &&
         s.texts === p.texts &&
         s.audios === p.audios &&
+        s.overlays === p.overlays &&
+        s.videoTracks === p.videoTracks &&
+        s.audioTracks === p.audioTracks &&
         s.media === p.media &&
         s.audioAssets === p.audioAssets &&
         s.aspect === p.aspect &&
@@ -52,6 +59,7 @@ export function useDraftAutosave() {
       )
         return;
       window.clearTimeout(timer);
+      if (!useSettingsStore.getState().autosave) return;
       timer = window.setTimeout(() => {
         try {
           localStorage.setItem(KEY, JSON.stringify(snapshot()));

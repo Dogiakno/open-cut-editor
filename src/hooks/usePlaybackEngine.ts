@@ -1,8 +1,10 @@
 import { useEffect, type RefObject } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { mediaSrc } from "../lib/media";
 import { useProjectStore, type TimelineClip } from '../store/useProjectStore';
 import { layoutClips, locateTime, toTimeline, totalDuration } from '../utils/time';
 import { cssFilterFor } from '../data/looks';
+import { audioFadeGain } from '../lib/audioFx';
+import { temperatureGains, transitionsFor, visualAt, type Transitions } from '../lib/visual';
 
 /** WebKit/Chromium'un desteklediği playbackRate aralığı. */
 const MIN_RATE = 0.0625;
@@ -52,10 +54,51 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
       applyFade(s.currentTime);
     };
 
-    /** Giriş/çıkış solması: görüntü opaklığı ve ses seviyesi (export'taki fade/afade ile aynı). */
+    // Geçiş tablosu kliplere göre önbelleklenir (her karede yeniden hesaplanmaz).
+    let trCacheClips: TimelineClip[] | null = null;
+    let trCache: Transitions[] = [];
+    const transitions = (clips: TimelineClip[]) => {
+      if (clips !== trCacheClips) {
+        trCacheClips = clips;
+        trCache = transitionsFor(layoutClips(clips));
+      }
+      return trCache;
+    };
+    const frame = video.parentElement;
+    const layer = (cls: string) => frame?.querySelector<HTMLElement>(`.${cls}`) ?? null;
+    const setStyle = (el: HTMLElement | null, prop: 'opacity' | 'transform' | 'background' | 'display', v: string) => {
+      if (el && el.style[prop] !== v) el.style[prop] = v;
+    };
+
+    /**
+     * Kare başına görsel durum: solma, siyah/flaş geçişleri, Ken Burns + zoom geçişi, sıcaklık, vinyet.
+     * Hepsi `src/lib/visual.ts` üzerinden export ile aynı eğrileri kullanır.
+     */
     const applyFade = (t: number) => {
       const s = store.getState();
       const item = layoutClips(s.clips)[activeIndex];
+      const tr = item ? transitions(s.clips)[activeIndex] : undefined;
+      const v = item && tr ? visualAt(item, tr, t - item.start) : { opacity: 1, flash: 0, scale: 1, shiftX: 0 };
+
+      setStyle(video, 'opacity', v.opacity.toFixed(3));
+      const transform =
+        v.scale !== 1 || v.shiftX !== 0 ? `translateX(${(v.shiftX * 100).toFixed(3)}%) scale(${v.scale.toFixed(4)})` : '';
+      setStyle(video, 'transform', transform);
+      setStyle(layer('flash-layer'), 'opacity', v.flash.toFixed(3));
+
+      const c = item?.clip;
+      const [r, g, b] = temperatureGains(c?.temperature ?? 0);
+      setStyle(layer('grade-temp'), 'display', c && c.temperature !== 0 ? 'block' : 'none');
+      setStyle(layer('grade-temp'), 'background', `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`);
+      const vig = c?.vignette ?? 0;
+      setStyle(layer('grade-vig'), 'display', vig > 0 ? 'block' : 'none');
+      setStyle(
+        layer('grade-vig'),
+        'background',
+        `radial-gradient(ellipse at center, rgba(0,0,0,0) ${Math.round(70 - vig * 35)}%, rgba(0,0,0,${(vig * 0.85).toFixed(3)}) 100%)`,
+      );
+
+      // Ses yalnızca kullanıcı solmalarını izler (geçişler sesi kesmez; export'ta da öyle).
       let k = 1;
       if (item) {
         const { fadeIn, fadeOut } = item.clip;
@@ -63,11 +106,14 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
         if (fadeOut > 0) k = Math.min(k, (item.end - t) / fadeOut);
         k = Math.max(0, Math.min(1, k));
       }
-      const op = k.toFixed(3);
-      if (video.style.opacity !== op) video.style.opacity = op;
       const base = !item || s.audioMuted || s.shuttleRate < 0 ? 0 : item.clip.volume;
       const vol = base * k;
       if (Math.abs(video.volume - vol) > 1e-3) video.volume = vol;
+    };
+
+    const mainHasVoice = () => {
+      const c = activeClip();
+      return !!c && c.hasAudio && c.volume > 0 && !store.getState().audioMuted;
     };
 
     /* ---- A2 ses izi (efektler & müzik): her öğe için bir <audio> ---- */
@@ -80,7 +126,7 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
       for (const a of s.audios) {
         alive.add(a.id);
         let el = laneEls.get(a.id);
-        const src = convertFileSrc(a.filePath);
+        const src = mediaSrc(a.filePath);
         if (!el) {
           el = new Audio();
           el.preload = 'auto';
@@ -92,7 +138,10 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
         }
         const active = forward && t >= a.start && t < a.start + a.duration;
         if (active) {
-          el.volume = a.volume;
+          // Ducking önizlemesi: ana izde sesli klip varken müzik kısılır (export'ta yan zincir sıkıştırma).
+          const fade = audioFadeGain(a, t - a.start);
+          const vol = (a.duck && mainHasVoice() ? a.volume * 0.4 : a.volume) * fade;
+          if (Math.abs(el.volume - vol) > 1e-3) el.volume = vol;
           if (el.paused || forceRestart) {
             el.currentTime = a.sourceIn + (t - a.start);
             el.play().catch(() => {});
@@ -147,7 +196,7 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
       }
 
       activeIndex = loc.index;
-      const src = convertFileSrc(loc.clip.filePath);
+      const src = mediaSrc(loc.clip.filePath);
 
       const apply = () => {
         if (token !== loadToken) return;
@@ -309,7 +358,7 @@ export function usePlaybackEngine(videoRef: RefObject<HTMLVideoElement | null>) 
         loc &&
         !loading &&
         loc.index === activeIndex &&
-        convertFileSrc(loc.clip.filePath) === currentSrc &&
+        mediaSrc(loc.clip.filePath) === currentSrc &&
         Math.abs(video.currentTime - loc.local) < frameDur();
 
       if (alreadyThere) {

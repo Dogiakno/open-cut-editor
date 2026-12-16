@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { mediaSrc } from "../lib/media";
 import { ArrowDownToLine, Braces, ListEnd, Pause, Play } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
 import { sourceController } from '../lib/sourceController';
@@ -199,7 +199,7 @@ export function SourceMonitor() {
         <div className="monitor-frame">
           <video
             ref={videoRef}
-            src={convertFileSrc(media.filePath)}
+            src={mediaSrc(media.filePath)}
             preload="auto"
             playsInline
             onClick={() => ctl.current?.togglePlay()}

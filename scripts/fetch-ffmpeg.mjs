@@ -8,6 +8,7 @@
  *
  *   node scripts/fetch-ffmpeg.mjs            # for this machine
  *   FFMPEG_TARGET=x86_64-apple-darwin node scripts/fetch-ffmpeg.mjs
+ *   FFMPEG_TARGET=universal-apple-darwin node scripts/fetch-ffmpeg.mjs   # Intel + Apple Silicon in one (lipo)
  *   node scripts/fetch-ffmpeg.mjs --force    # re-download even if present
  *
  * Source: https://github.com/eugeneware/ffmpeg-static (GPL-3.0 FFmpeg builds).
@@ -69,6 +70,32 @@ async function download(url, dest) {
 }
 
 const triple = process.env.FFMPEG_TARGET || hostTriple();
+
+// Universal macOS build: fetch both architectures, then merge with lipo into
+// `<tool>-universal-apple-darwin`, the name Tauri expects for that target.
+if (triple === 'universal-apple-darwin') {
+  mkdirSync(outDir, { recursive: true });
+  for (const arch of ['aarch64-apple-darwin', 'x86_64-apple-darwin']) {
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, FFMPEG_TARGET: arch },
+    });
+  }
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    const dest = join(outDir, `${tool}-universal-apple-darwin`);
+    execFileSync('lipo', [
+      '-create',
+      join(outDir, `${tool}-aarch64-apple-darwin`),
+      join(outDir, `${tool}-x86_64-apple-darwin`),
+      '-output',
+      dest,
+    ]);
+    chmodSync(dest, 0o755);
+    console.log(`✓ ${tool}: universal → ${dest}`);
+  }
+  process.exit(0);
+}
+
 const asset = ASSETS[triple];
 if (!asset) {
   console.error(`✗ No static FFmpeg build mapped for "${triple}". Supported: ${Object.keys(ASSETS).join(', ')}`);

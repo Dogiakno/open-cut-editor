@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like `v0.2.0` → installers for macOS (Apple Silicon + Intel),
+# Push a tag like `v0.3.0` → installers for macOS (one universal build),
 # Windows and Linux are built and attached to a draft GitHub Release.
 on:
   push:
@@ -16,12 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # One download for every Mac: Intel and Apple Silicon (M1–M4).
           - platform: macos-latest
-            target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-            args: --target x86_64-apple-darwin
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: ''
@@ -46,7 +45,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets || matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -72,8 +71,7 @@ jobs:
           releaseName: 'Open Cut ${{ github.ref_name }}'
           releaseBody: |
             ### İndir / Download
-            - **macOS (Apple Silicon M1–M4):** `Open.Cut_*_aarch64.dmg`
-            - **macOS (Intel):** `Open.Cut_*_x64.dmg`
+            - **macOS 12+ (tüm Mac'ler: Intel ve Apple Silicon):** `Open.Cut_*_universal.dmg`
             - **Windows:** `Open.Cut_*_x64-setup.exe`
             - **Linux:** `.AppImage` (or `.deb` / `.rpm`)
 

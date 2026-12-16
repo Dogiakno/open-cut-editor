@@ -31,9 +31,18 @@ interface UiState {
   openContextMenu: (x: number, y: number, items: ContextMenuItem[]) => void;
   closeContextMenu: () => void;
   helpOpen: boolean;
+  exportOpen: boolean;
+  setExportOpen: (open: boolean) => void;
+  /** Ayarlar'da yeni kısayol yakalanırken genel kısayollar susar. */
+  capturingKey: boolean;
+  setCapturingKey: (on: boolean) => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
   mediaDrag: MediaDrag | null;
   setMediaDrag: (d: MediaDrag | null) => void;
+  safeZones: boolean;
+  toggleSafeZones: () => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -41,7 +50,15 @@ export const useUiStore = create<UiState>((set) => ({
   openContextMenu: (x, y, items) => set({ contextMenu: { x, y, items } }),
   closeContextMenu: () => set({ contextMenu: null }),
   helpOpen: false,
+  exportOpen: false,
+  setExportOpen: (open) => set({ exportOpen: open }),
+  capturingKey: false,
+  setCapturingKey: (on) => set({ capturingKey: on }),
+  settingsOpen: false,
+  setSettingsOpen: (open) => set({ settingsOpen: open }),
   setHelpOpen: (open) => set({ helpOpen: open }),
   mediaDrag: null,
   setMediaDrag: (d) => set({ mediaDrag: d }),
+  safeZones: false,
+  toggleSafeZones: () => set((s) => ({ safeZones: !s.safeZones })),
 }));

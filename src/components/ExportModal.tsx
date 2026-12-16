@@ -9,6 +9,10 @@ import { formatTimecode, layoutClips, toSource, totalDuration } from '../utils/t
 import { canvasSize, type ExportQuality } from '../data/project';
 import { renderTextPng } from '../data/text';
 import { lookById } from '../data/looks';
+import { transitionsFor } from '../lib/visual';
+import { toExportAudio } from '../lib/audioFx';
+import { preflight } from '../lib/preflight';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 type Range = { start: number; end: number } | null;
 
@@ -21,6 +25,7 @@ function buildRequest(
   range: Range,
   quality: ExportQuality,
   outputPath: string,
+  normalizeAudio: boolean,
 ) {
   const total = totalDuration(s.clips);
   const r0 = range?.start ?? 0;
@@ -28,7 +33,9 @@ function buildRequest(
   const { width, height } = canvasSize(s.aspect, quality);
 
   const clips = [];
-  for (const item of layoutClips(s.clips)) {
+  const layout = layoutClips(s.clips);
+  const trs = transitionsFor(layout);
+  for (const item of layout) {
     const a = Math.max(r0, item.start);
     const b = Math.min(r1, item.end);
     if (b - a < 1e-3) continue;
@@ -45,6 +52,15 @@ function buildRequest(
       saturation: c.saturation,
       fade_in: a <= item.start + 1e-6 ? c.fadeIn : 0,
       fade_out: b >= item.end - 1e-6 ? c.fadeOut : 0,
+      motion: c.motion,
+      motion_amount: c.motionAmount,
+      // Aralık klibi kestiyse o kenardaki geçiş uygulanmaz.
+      trans_in: a <= item.start + 1e-6 && a > r0 + 1e-6 ? trs[item.index].inKind : 'none',
+      trans_in_dur: trs[item.index].inHalf,
+      trans_out: b >= item.end - 1e-6 && b < r1 - 1e-6 ? trs[item.index].outKind : 'none',
+      trans_out_dur: trs[item.index].outHalf,
+      temperature: c.temperature,
+      vignette: c.vignette,
     });
   }
 
@@ -57,14 +73,31 @@ function buildRequest(
     .map((x) => ({ x, a: Math.max(r0, x.start), b: Math.min(r1, x.start + x.duration) }))
     .filter(({ b, a }) => b - a > 1e-3)
     .map(({ x, a, b }) => ({
-      file_path: x.filePath,
+      ...toExportAudio(x, s.audioMuted ? 0 : x.volume),
       start: a - r0,
       source_in: x.sourceIn + (a - x.start),
       duration: b - a,
-      volume: s.audioMuted ? 0 : x.volume,
+      // Aralık öğeyi kestiyse solmalar kesilen pencereye kaydırılır.
+      fade_in: Math.max(0, x.fadeIn - (a - x.start)),
+      fade_out: Math.max(0, x.fadeOut - (x.start + x.duration - b)),
     }));
 
-  return { clips, texts, audios, width, height, fit: s.fit, output_path: outputPath };
+  const overlays = s.overlays
+    .map((o) => ({ o, a: Math.max(r0, o.start), b: Math.min(r1, o.start + o.duration) }))
+    .filter(({ a, b }) => b - a > 1e-3)
+    .map(({ o, a, b }) => ({
+      file_path: o.filePath,
+      start: a - r0,
+      source_in: o.sourceIn + (a - o.start),
+      duration: b - a,
+      x: o.x,
+      y: o.y,
+      scale: o.scale,
+      opacity: o.opacity,
+      volume: s.audioMuted ? 0 : o.volume,
+    }));
+
+  return { clips, texts, overlays, audios, width, height, fit: s.fit, normalize_audio: normalizeAudio, output_path: outputPath };
 }
 
 interface Props {
@@ -92,7 +125,9 @@ export function ExportModal({ onClose }: Props) {
   const fit = useProjectStore((s) => s.fit);
   const textCount = useProjectStore((s) => s.texts.length);
   const sfxCount = useProjectStore((s) => s.audios.length);
+  const overlayCount = useProjectStore((s) => s.overlays.length);
   const [quality, setQuality] = useState<ExportQuality>('1080');
+  const [normalize, setNormalize] = useState(() => useSettingsStore.getState().normalizeAudio);
   const size = canvasSize(aspect, quality);
   const hasRange = inPoint !== null || outPoint !== null;
   const [rangeOnly, setRangeOnly] = useState(hasRange);
@@ -148,7 +183,7 @@ export function ExportModal({ onClose }: Props) {
     setProgress(0);
     setError(null);
     try {
-      const request = buildRequest(useProjectStore.getState(), range, quality, path);
+      const request = buildRequest(useProjectStore.getState(), range, quality, path, normalize);
       await invoke<string>('export_timeline', { request });
       setProgress(1);
       setPhase('done');
@@ -222,11 +257,11 @@ export function ExportModal({ onClose }: Props) {
                 <strong>{looks.join(', ')}</strong>
               </>
             )}
-            {(textCount > 0 || sfxCount > 0) && (
+            {(textCount > 0 || sfxCount > 0 || overlayCount > 0) && (
               <>
                 <span>Katmanlar</span>
                 <strong>
-                  {textCount} metin · {sfxCount} ses
+                  {overlayCount} video · {textCount} metin · {sfxCount} ses
                 </strong>
               </>
             )}
@@ -247,6 +282,13 @@ export function ExportModal({ onClose }: Props) {
               </span>
             </label>
           )}
+
+          <Preflight quality={quality} />
+
+          <label className="check-row" title="Instagram, TikTok ve YouTube'un hedeflediği ses seviyesi; platformlar sesini kısmaz">
+            <input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} disabled={busy} />
+            Ses seviyesini sosyal medyaya göre ayarla <span className="mono">(-14 LUFS)</span>
+          </label>
 
           <div className="export-path">
             <span className="path-text" title={outputPath ?? ''}>
@@ -300,5 +342,22 @@ export function ExportModal({ onClose }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Dışa aktarma öncesi kontrol listesi. */
+function Preflight({ quality }: { quality: ExportQuality }) {
+  const s = useProjectStore.getState();
+  const warnings = preflight(s, Number(quality));
+  if (warnings.length === 0)
+    return <div className="preflight ok">✓ Kontrol tamam: güvenli alan, çözünürlük ve ses sorunsuz görünüyor.</div>;
+  return (
+    <ul className="preflight">
+      {warnings.map((w) => (
+        <li key={w.text} className={w.level}>
+          {w.level === 'warn' ? '⚠' : 'ℹ'} {w.text}
+        </li>
+      ))}
+    </ul>
   );
 }

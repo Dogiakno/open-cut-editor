@@ -9,7 +9,7 @@ const visibleAt = (texts: TextOverlay[], t: number) => texts.filter((o) => t >= 
  * React yeniden çizimi yerine doğrudan store aboneliğiyle çizilir (oynatma sırasında ucuz).
  * Metne tıkla → seç, sürükle → taşı. Boş alana tıklamak oynat/durdur yapar.
  */
-export function TextLayer() {
+export function TextLayer({ onMiss }: { onMiss?: (e: React.PointerEvent, frame: DOMRect) => boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -78,6 +78,7 @@ export function TextLayer() {
         return px >= b.x - 8 && px <= b.x + b.w + 8 && py >= b.y - 8 && py <= b.y + b.h + 8;
       });
     if (!hit) {
+      if (onMiss?.(e, r)) return;
       s.togglePlay();
       return;
     }

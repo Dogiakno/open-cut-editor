@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import './App.css';
 import { TopBar } from './components/TopBar';
@@ -14,6 +14,9 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useProjectStore } from './store/useProjectStore';
 import { importPaths } from './lib/importMedia';
 import { useDraftAutosave } from './lib/draft';
+import { useUiStore } from './store/useUiStore';
+import { installAppMenu } from './lib/appMenu';
+import { SettingsModal } from './components/SettingsModal';
 
 /** Finder'dan pencereye sürüklenen dosyaları içe aktarır. */
 function useOsFileDrop() {
@@ -45,9 +48,12 @@ function useOsFileDrop() {
   return over;
 }
 
+const closeExport = () => useUiStore.getState().setExportOpen(false);
+
 export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
+  const exportOpen = useUiStore((s) => s.exportOpen);
+  const settingsOpen = useUiStore((s) => s.settingsOpen);
   const review = useProjectStore((s) => s.reviewMode);
   const fileOver = useOsFileDrop();
 
@@ -56,12 +62,11 @@ export default function App() {
   usePlaybackEngine(videoRef);
   useKeyboardShortcuts(!exportOpen);
   useDraftAutosave();
-
-  const closeExport = useCallback(() => setExportOpen(false), []);
+  useEffect(() => installAppMenu(), []);
 
   return (
     <div className={`app${review ? ' reviewing' : ''}`}>
-      <TopBar onExport={() => setExportOpen(true)} />
+      <TopBar onExport={() => useUiStore.getState().setExportOpen(true)} />
       <div className="workspace">
         <div className="row top">
           <LibraryPanel />
@@ -78,6 +83,7 @@ export default function App() {
         </div>
       )}
       {exportOpen && <ExportModal onClose={closeExport} />}
+      {settingsOpen && <SettingsModal />}
       <ContextMenu />
       <ShortcutsHelp />
       <DragGhost />

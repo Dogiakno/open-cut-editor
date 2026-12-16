@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
-import { Film, FolderPlus, Music, Pause, Play, Plus, Search, Sparkles, Type, VolumeX } from 'lucide-react';
+import { mediaSrc } from "../lib/media";
+import { FileDown, FileUp, Film, FolderPlus, Layers, Music, Pause, Play, Plus, Search, Sparkles, Type, VolumeX } from 'lucide-react';
 import { useProjectStore, type LibraryTab, type MediaItem } from '../store/useProjectStore';
 import { useUiStore } from '../store/useUiStore';
 import { importMedia } from '../lib/importMedia';
+import { exportSrt, importSrt } from '../lib/captions';
 import { formatShort } from '../utils/time';
 import { SFX_CATEGORIES, SFX_LIBRARY, sfxPath, type SfxEntry } from '../data/sfx';
 import { LOOKS, cssFilterFor } from '../data/looks';
@@ -45,13 +46,19 @@ export function LibraryPanel() {
 
 const DRAG_THRESHOLD = 5;
 
-function dropTargetAt(x: number, y: number): { time: number | null; overSource: boolean } {
+type DropTarget = { time: number | null; overSource: boolean; overlay: boolean; track?: number };
+
+/** Bırakma hedefi: kaynak monitörü, V1 izi, V2 katman izi veya önizleme tuvali (= katman). */
+function dropTargetAt(x: number, y: number): DropTarget {
   const el = document.elementFromPoint(x, y) as HTMLElement | null;
-  if (el?.closest('[data-drop="source"]')) return { time: null, overSource: true };
+  if (el?.closest('[data-drop="source"]')) return { time: null, overSource: true, overlay: false };
+  if (el?.closest('.program .monitor-frame')) return { time: useProjectStore.getState().currentTime, overSource: false, overlay: true };
   const content = el?.closest<HTMLElement>('.timeline-content');
-  if (!content) return { time: null, overSource: false };
+  if (!content) return { time: null, overSource: false, overlay: false };
   const r = content.getBoundingClientRect();
-  return { time: Math.max(0, (x - r.left) / useProjectStore.getState().zoom), overSource: false };
+  const time = Math.max(0, (x - r.left) / useProjectStore.getState().zoom);
+  const lane = el?.closest<HTMLElement>('[data-lane="overlay"]');
+  return { time, overSource: false, overlay: !!lane, track: lane ? Number(lane.dataset.track) : undefined };
 }
 
 /** Pointer tabanlı sürükleme (HTML5 DnD yerine — Tauri'nin dosya bırakma özelliğiyle çakışmaz). */
@@ -66,7 +73,14 @@ function startMediaDrag(e: React.PointerEvent, m: MediaItem) {
     dragging = true;
     document.body.classList.add('is-dragging');
     const t = dropTargetAt(ev.clientX, ev.clientY);
-    ui.setMediaDrag({ mediaId: m.id, name: m.name, x: ev.clientX, y: ev.clientY, dropTime: t.time, overSource: t.overSource });
+    ui.setMediaDrag({
+      mediaId: m.id,
+      name: m.name,
+      x: ev.clientX,
+      y: ev.clientY,
+      dropTime: t.overlay ? null : t.time,
+      overSource: t.overSource,
+    });
   };
   const up = (ev: PointerEvent) => {
     window.removeEventListener('pointermove', move);
@@ -77,6 +91,7 @@ function startMediaDrag(e: React.PointerEvent, m: MediaItem) {
     const t = dropTargetAt(ev.clientX, ev.clientY);
     const s = useProjectStore.getState();
     if (t.overSource) s.openInSource(m.id);
+    else if (t.overlay && t.time !== null) s.addOverlay(m.id, t.time, t.track);
     else if (t.time !== null) s.addMediaToTimeline(m.id, { at: t.time, useMarks: true });
   };
   window.addEventListener('pointermove', move);
@@ -123,7 +138,7 @@ function MediaTab() {
                 title={`${m.name}\n${m.width}×${m.height} · ${Math.round(m.fps * 100) / 100} fps\nÇift tıkla: kaynakta aç · Sürükle: timeline'a ekle`}
               >
                 <div className="media-thumb">
-                  <video src={`${convertFileSrc(m.filePath)}#t=0.5`} preload="metadata" muted playsInline />
+                  <video src={`${mediaSrc(m.filePath)}#t=0.5`} preload="metadata" muted playsInline />
                   <span className="media-duration">{formatShort(m.duration)}</span>
                   {!m.hasAudio && (
                     <span className="media-badge" title="Ses yok">
@@ -137,6 +152,14 @@ function MediaTab() {
                     title="Timeline sonuna ekle"
                   >
                     <Plus size={15} />
+                  </button>
+                  <button
+                    className="card-add layer"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => st().addOverlay(m.id)}
+                    title="Video üstüne katman olarak ekle (playhead konumuna)"
+                  >
+                    <Layers size={14} />
                   </button>
                 </div>
                 <div className="media-card-name">{m.name}</div>
@@ -171,7 +194,7 @@ function usePreviewPlayer() {
       setPlaying(null);
       return;
     }
-    a.src = convertFileSrc(path);
+    a.src = mediaSrc(path);
     a.currentTime = 0;
     await a.play().catch(() => {});
     setPlaying(id);
@@ -268,7 +291,7 @@ function EffectsTab() {
   const clip = useProjectStore((s) => s.clips.find((c) => c.id === s.selectedClipId) ?? null);
   const hasClips = useProjectStore((s) => s.clips.length > 0);
   const st = useProjectStore.getState;
-  const thumbSrc = clip ? `${convertFileSrc(clip.filePath)}#t=${(clip.sourceIn + 0.3).toFixed(2)}` : null;
+  const thumbSrc = clip ? `${mediaSrc(clip.filePath)}#t=${(clip.sourceIn + 0.3).toFixed(2)}` : null;
 
   return (
     <>
@@ -332,6 +355,14 @@ function TextTab() {
     <>
       <div className="lib-head">
         <h3>Metin</h3>
+      </div>
+      <div className="srt-row">
+        <button className="btn ghost" onClick={() => void importSrt()} title="SRT / WebVTT altyazılarını Altyazı stilinde metinlere çevir">
+          <FileUp size={14} /> Altyazı içe aktar
+        </button>
+        <button className="btn ghost" onClick={() => void exportSrt()} title="Altyazı stilindeki metinleri .srt olarak kaydet">
+          <FileDown size={14} /> SRT dışa aktar
+        </button>
       </div>
       {!hasClips && <div className="lib-hint">Metin eklemeden önce timeline'a bir video ekle.</div>}
       <div className="text-grid">

@@ -1,7 +1,8 @@
+import { COMMANDS, PRESETS, currentBindings, prettyCombo } from '../lib/commands';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Film, X } from 'lucide-react';
 import { useUiStore } from '../store/useUiStore';
-import { SHORTCUTS } from '../hooks/useKeyboardShortcuts';
 
 /** Sağ tık menüsü. */
 export function ContextMenu() {
@@ -65,7 +66,10 @@ export function ContextMenu() {
 export function ShortcutsHelp() {
   const open = useUiStore((s) => s.helpOpen);
   const setOpen = useUiStore((s) => s.setHelpOpen);
+  const preset = useSettingsStore((s) => s.shortcutPreset);
+  useSettingsStore((s) => s.customBindings);
   if (!open) return null;
+  const bindings = currentBindings();
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
       <div className="modal wide" role="dialog" aria-modal="true" aria-label="Klavye kısayolları">
@@ -76,17 +80,23 @@ export function ShortcutsHelp() {
           </button>
         </div>
         <div className="modal-body shortcuts">
-          {SHORTCUTS.map((g) => (
-            <div key={g.group} className="sc-group">
-              <h3>{g.group}</h3>
-              {g.items.map(([k, d]) => (
-                <div key={k} className="sc-row">
-                  <kbd>{k}</kbd>
-                  <span>{d}</span>
+          {[...new Set(COMMANDS.map((c) => c.group))].map((g) => (
+            <div key={g} className="sc-group">
+              <h3>{g}</h3>
+              {COMMANDS.filter((c) => c.group === g && bindings[c.id]?.length).map((c) => (
+                <div key={c.id} className="sc-row">
+                  <kbd>{bindings[c.id].map(prettyCombo).join('  ')}</kbd>
+                  <span>{c.label}</span>
                 </div>
               ))}
             </div>
           ))}
+          <p className="lib-note sc-foot">
+            Şablon: <strong>{PRESETS[preset].name}</strong> — değiştirmek için{' '}
+            <button className="link-btn" onClick={() => (setOpen(false), useUiStore.getState().setSettingsOpen(true))}>
+              Ayarlar › Kısayollar
+            </button>
+          </p>
         </div>
       </div>
     </div>

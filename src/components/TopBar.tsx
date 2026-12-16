@@ -1,4 +1,4 @@
-import { Clapperboard, Download, FolderPlus, Keyboard, Redo2, Undo2 } from 'lucide-react';
+import { Clapperboard, Download, FolderPlus, Keyboard, Redo2, Settings, Undo2 } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
 import { useUiStore } from '../store/useUiStore';
 import { importMedia } from '../lib/importMedia';
@@ -64,6 +64,9 @@ export function TopBar({ onExport }: Props) {
       <div className="topbar-right">
         <button className="btn icon ghost" onClick={() => setHelpOpen(true)} title="Klavye kısayolları (?)">
           <Keyboard size={16} />
+        </button>
+        <button className="btn icon ghost" onClick={() => useUiStore.getState().setSettingsOpen(true)} title="Ayarlar (⌘,)">
+          <Settings size={16} />
         </button>
         <button className="btn primary" onClick={onExport} disabled={!hasClips} title="Dışa aktar">
           <Download size={15} /> Dışa Aktar
